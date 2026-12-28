@@ -479,6 +479,13 @@ class SessionService : Service() {
         pipTask = false
         SessionState.program = intent?.getStringExtra(EXTRA_PROGRAM)
         SessionState.programArgs = intent?.getStringArrayExtra(EXTRA_PROGRAM_ARGS)?.toList().orEmpty()
+        SessionState.installer = intent?.getBooleanExtra(EXTRA_INSTALLER, false) == true
+        SessionState.sessionStartedAtMs = System.currentTimeMillis()
+        SessionState.hydraShop = intent?.getStringExtra(EXTRA_HYDRA_SHOP)
+        SessionState.hydraObjectId = intent?.getStringExtra(EXTRA_HYDRA_OBJECT_ID)
+        SessionState.callbackPackage = intent?.getStringExtra(EXTRA_CALLBACK_PACKAGE)
+        SessionState.returnOnFailure = intent?.getBooleanExtra(EXTRA_RETURN_ON_FAILURE, false) == true
+        SessionState.sessionEnv = intent?.getStringArrayExtra(EXTRA_SESSION_ENV)?.toList().orEmpty()
         launchTrainers = intent?.getStringExtra(EXTRA_TRAINERS)
         launchTrainerGame = intent?.getStringExtra(EXTRA_TRAINER_GAME)
         SessionState.steamUi = intent?.getStringExtra(EXTRA_STEAM_UI)
@@ -1524,7 +1531,8 @@ class SessionService : Service() {
         if (SessionState.mode == MODE_STEAM) {
             guest.add("DD_GAMESCOPE_STRETCH_16X9=" + (if (SessionPrefs.stretch16x9(this)) "1" else "0"))
         }
-        if (SessionPrefs.noXalia(this)) guest.add("PROTON_USE_XALIA=0")
+        if (SessionState.installer) guest.add("PROTON_USE_XALIA=1")
+        else if (SessionPrefs.noXalia(this)) guest.add("PROTON_USE_XALIA=0")
         guest.add("DD_SYNC=" + (if (SessionPrefs.fastSync(this)) "1" else "0"))
         guest.add("DD_SYNC_FALLBACK=" + (if (SessionPrefs.syncFallback(this)) "1" else "0"))
         guest.add("DD_FSYNC_FIRST=" + (if (SessionPrefs.fsyncFirst(this)) "1" else "0"))
@@ -1539,7 +1547,7 @@ class SessionService : Service() {
             guest.add("DD_ZRAM=1")
         }
         guest.add("AUDIO_DIRECT_DECAY=0")
-        val extra = customEnvironment + agentEnvironment
+        val extra = customEnvironment + agentEnvironment + SessionState.sessionEnv
         guest.addAll(TurnipEnvironment.gameEnvironment(tuOverride, tuDriver, SessionPrefs.tuSysmem(this), extra))
         if (extra.none { it.startsWith("MESA_NO_ERROR=") }) guest.add("${GAME_PREFIX}MESA_NO_ERROR=")
         extra.forEach { guest.add(it) }
@@ -3547,6 +3555,12 @@ class SessionService : Service() {
         // cannot look the game up again, and an empty list must mean "no trainers", not "not found".
         const val EXTRA_TRAINERS = "trainers"
         const val EXTRA_TRAINER_GAME = "trainerGame"
+        const val EXTRA_INSTALLER = "installer"
+        const val EXTRA_HYDRA_SHOP = "hydraShop"
+        const val EXTRA_HYDRA_OBJECT_ID = "hydraObjectId"
+        const val EXTRA_CALLBACK_PACKAGE = "callbackPackage"
+        const val EXTRA_RETURN_ON_FAILURE = "returnOnFailure"
+        const val EXTRA_SESSION_ENV = "sessionEnv"
 
         fun start(
             context: Context, mode: String = MODE_STEAM, program: String? = null,
@@ -3558,6 +3572,12 @@ class SessionService : Service() {
             restoreSlot: String? = null,
             trainers: String? = null,
             trainerGame: String? = null,
+            installer: Boolean = false,
+            hydraShop: String? = null,
+            hydraObjectId: String? = null,
+            callbackPackage: String? = null,
+            returnOnFailure: Boolean = false,
+            sessionEnv: Array<String>? = null,
         ) {
             SteamClientPrefetch.cancel()
             SessionState.activityDisplayId = displayId
@@ -3574,6 +3594,12 @@ class SessionService : Service() {
             if (gameId != null) intent.putExtra(EXTRA_GAME_ID, gameId)
             if (trainers != null) intent.putExtra(EXTRA_TRAINERS, trainers)
             if (trainerGame != null) intent.putExtra(EXTRA_TRAINER_GAME, trainerGame)
+            if (installer) intent.putExtra(EXTRA_INSTALLER, true)
+            if (hydraShop != null) intent.putExtra(EXTRA_HYDRA_SHOP, hydraShop)
+            if (hydraObjectId != null) intent.putExtra(EXTRA_HYDRA_OBJECT_ID, hydraObjectId)
+            if (callbackPackage != null) intent.putExtra(EXTRA_CALLBACK_PACKAGE, callbackPackage)
+            if (returnOnFailure) intent.putExtra(EXTRA_RETURN_ON_FAILURE, true)
+            if (!sessionEnv.isNullOrEmpty()) intent.putExtra(EXTRA_SESSION_ENV, sessionEnv)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
             else context.startService(intent)
         }

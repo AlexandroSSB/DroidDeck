@@ -156,4 +156,26 @@ class NoSteamLaunchTest {
         assertFalse(NoSteamLaunch.running(SessionService.MODE_STEAM, NoSteamLaunch.PROTON_RUN))
         assertFalse(NoSteamLaunch.running(SessionService.MODE_DESKTOP, null))
     }
+
+    @Test fun installerCommandUsesProtonWindowModeAndRemembersDisplayName() {
+        assertTrue(NoSteamLaunch.isInstallerProgram(File("/storage/emulated/0/Download/setup.exe")))
+        assertTrue(NoSteamLaunch.isInstallerProgram(File("/storage/emulated/0/Download/installer.msi")))
+        assertFalse(NoSteamLaunch.isInstallerProgram(File("/storage/emulated/0/Games/Hades/Hades.exe")))
+
+        val cmd = NoSteamLaunch.installerCommand("/root/Storage/Download/setup.exe", "setup")
+        assertEquals(NoSteamLaunch.PROTON_RUN, cmd.program)
+        assertEquals(listOf("--window", "--", "/root/Storage/Download/setup.exe"), cmd.args)
+        NoSteamLaunch.remember(cmd)
+        assertEquals("setup", NoSteamLaunch.nameFor(cmd.program, cmd.args))
+
+        val fullscreen = NoSteamLaunch.installerCommand("/root/Storage/Download/setup.exe", "setup", window = false)
+        assertEquals(listOf("--", "/root/Storage/Download/setup.exe"), fullscreen.args)
+
+        val withDir = NoSteamLaunch.installerCommand("/root/Storage/Download/setup.exe", "setup", window = true, args = listOf("/NOICONS"), dir = "/root/Games/Test")
+        assertEquals(listOf("--window", "--dir", "/root/Games/Test", "--", "/root/Storage/Download/setup.exe", "/NOICONS"), withDir.args)
+
+        val privateFile = File(context.filesDir, "setup.exe").apply { writeBytes(byteArrayOf(0x4d, 0x5a)) }
+        assertNull(NoSteamLaunch.installerGuestPath(context, privateFile))
+        privateFile.delete()
+    }
 }

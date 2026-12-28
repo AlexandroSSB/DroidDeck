@@ -56,7 +56,7 @@ object BuildWatermark {
         }
     }
 
-    internal var lineProvider: () -> List<String>? = { lines() }
+    internal var lineProvider: () -> List<String>? = { null }
 
     fun lines(
         pr: Int = BuildConfig.PR_NUMBER,

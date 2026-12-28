@@ -75,5 +75,58 @@ class GameLaunchIntentTest {
             Intent(Intent.ACTION_VIEW, android.net.Uri.parse("droiddeck://game/18446744073709551615")))?.id)
         assertFalse(GameLaunchIntent.accepts(Intent.ACTION_SEND))
         assertTrue(GameLaunchIntent.accepts(GameLaunchIntent.ACTION))
+        assertTrue(GameLaunchIntent.accepts(GameLaunchIntent.ACTION_RUN_INSTALLER))
+    }
+
+    @Test fun installerIntentAcceptsProgramUriAndExtraWithoutRequiringLibraryMatch() {
+        val context = RuntimeEnvironment.getApplication()
+        val setup = java.io.File.createTempFile("setup", ".exe").apply { deleteOnExit() }
+        val msi = java.io.File.createTempFile("installer", ".msi").apply { deleteOnExit() }
+        val txt = java.io.File.createTempFile("readme", ".txt").apply { deleteOnExit() }
+
+        val fromUri = GameLaunchIntent.read(context, Intent(GameLaunchIntent.ACTION_RUN_INSTALLER, android.net.Uri.fromFile(setup)))!!
+        assertEquals(setup.canonicalFile, fromUri.program)
+        assertTrue(fromUri.installer)
+        assertTrue(fromUri.window)
+
+        val fromExtra = GameLaunchIntent.read(
+            context,
+            Intent(GameLaunchIntent.ACTION_RUN_INSTALLER)
+                .putExtra(GameLaunchIntent.EXTRA_PROGRAM, msi.path)
+                .putExtra(GameLaunchIntent.EXTRA_WINDOW, false),
+        )!!
+        assertEquals(msi.canonicalFile, fromExtra.program)
+        assertTrue(fromExtra.installer)
+        assertFalse(fromExtra.window)
+
+        val viewMsi = GameLaunchIntent.read(context, Intent(Intent.ACTION_VIEW, android.net.Uri.fromFile(msi)))!!
+        assertEquals(msi.canonicalFile, viewMsi.program)
+        assertFalse(viewMsi.installer)
+
+        assertNull(GameLaunchIntent.read(context, Intent(GameLaunchIntent.ACTION_RUN_INSTALLER, android.net.Uri.fromFile(txt))))
+        assertNull(GameLaunchIntent.read(context, Intent(GameLaunchIntent.ACTION_RUN_INSTALLER).putExtra(GameLaunchIntent.EXTRA_PROGRAM, txt.path)))
+        assertNull(GameLaunchIntent.read(context, Intent(GameLaunchIntent.ACTION_RUN_INSTALLER).putExtra(GameLaunchIntent.EXTRA_PROGRAM, "relative/setup.exe")))
+    }
+
+    @Test fun bridgeExtrasArePreservedAndEnvIsSanitized() {
+        val context = RuntimeEnvironment.getApplication()
+        val setup = java.io.File.createTempFile("setup", ".exe").apply { deleteOnExit() }
+        val req = GameLaunchIntent.read(
+            context,
+            Intent(GameLaunchIntent.ACTION_RUN_INSTALLER)
+                .putExtra(GameLaunchIntent.EXTRA_PROGRAM, setup.path)
+                .putExtra(GameLaunchIntent.EXTRA_DIR, "/mnt/droiddeck-sd/Silksong")
+                .putExtra(GameLaunchIntent.EXTRA_HYDRA_SHOP, "steam")
+                .putExtra(GameLaunchIntent.EXTRA_HYDRA_OBJECT_ID, "1030300")
+                .putExtra(GameLaunchIntent.EXTRA_CALLBACK_PACKAGE, "com.hydralauncher.android")
+                .putExtra(GameLaunchIntent.EXTRA_RETURN_ON_FAILURE, true)
+                .putExtra(GameLaunchIntent.EXTRA_ENV, arrayOf("DXVK_HUD=fps", "BAD-KEY=1", "EMPTY", "VALID_2=a=b")),
+        )!!
+        assertEquals("/mnt/droiddeck-sd/Silksong", req.dir)
+        assertEquals("steam", req.hydraShop)
+        assertEquals("1030300", req.hydraObjectId)
+        assertEquals("com.hydralauncher.android", req.callbackPackage)
+        assertTrue(req.returnOnFailure)
+        assertEquals(listOf("DXVK_HUD=fps", "VALID_2=a=b"), req.env)
     }
 }

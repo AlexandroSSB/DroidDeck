@@ -5,7 +5,9 @@ import com.droiddeck.launcher.core.GameEnvironment
 import com.droiddeck.launcher.frontend.AddedGames
 import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.frontend.SteamShortcuts
+import com.droiddeck.launcher.runtime.LinuxRuntime
 import com.droiddeck.launcher.stores.epic.EpicClient
+import java.io.File
 
 object NoSteamLaunch {
     const val PROTON_RUN = "/usr/local/bin/droiddeck-proton-run"
@@ -88,6 +90,36 @@ object NoSteamLaunch {
         game.name,
     )
 
+    fun isInstallerProgram(file: File): Boolean =
+        AddedGames.skipExe(file.name) || file.extension.equals("msi", ignoreCase = true)
+
+    fun installerGuestPath(context: Context, program: File): String? {
+        val canonical = runCatching { program.canonicalFile }.getOrNull()?.takeIf { it.isFile } ?: return null
+        val path = canonical.path
+        // External intents must never execute files inside the app's private data or runtime root.
+        val privateRoots = listOfNotNull(
+            runCatching { LinuxRuntime.rootDir(context).canonicalPath }.getOrNull(),
+            runCatching { context.filesDir.canonicalPath }.getOrNull(),
+            runCatching { context.dataDir.canonicalPath }.getOrNull(),
+        )
+        if (privateRoots.any { root -> path == root || path.startsWith("$root/") }) return null
+        return AddedGames.guestPath(context, canonical)
+    }
+
+    fun installerCommand(
+        guestPath: String,
+        name: String,
+        window: Boolean = true,
+        args: List<String> = emptyList(),
+        dir: String? = null,
+    ): Command = Command(
+        PROTON_RUN,
+        (if (window) listOf("--window") else emptyList()) +
+            (if (!dir.isNullOrEmpty()) listOf("--dir", dir) else emptyList()) +
+            listOf("--", guestPath) + args,
+        name,
+    )
+
     fun settingsId(game: AddedGames.Game): Long = (game.steamAppId?.toLong() ?: game.appId) and 0xFFFFFFFFL
 
     fun addedGame(context: Context, game: Library.SteamGame): AddedGames.Game? {
@@ -128,13 +160,18 @@ object NoSteamLaunch {
         EPIC -> Library.EPIC_LAUNCHER_NAME
         BATTLENET -> args.getOrNull(args.indexOf("launch") + 1)?.takeIf { args.contains("launch") }?.let { names[it] } ?: com.droiddeck.launcher.stores.Store.BATTLENET.label
         PROTON_RUN -> args.getOrNull(args.indexOf("--app") + 1)?.takeIf { args.contains("--app") }?.let { names[it] }
+            ?: args.indexOf("--").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }?.let { names[it] }
         else -> null
     }
 
     val names = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun remember(command: Command) {
-        if (command.program == PROTON_RUN) command.args.getOrNull(command.args.indexOf("--app") + 1)?.let { names[it] = command.name }
+        if (command.program == PROTON_RUN) {
+            val key = command.args.getOrNull(command.args.indexOf("--app") + 1)?.takeIf { command.args.contains("--app") }
+                ?: command.args.indexOf("--").takeIf { it >= 0 }?.let { command.args.getOrNull(it + 1) }
+            key?.let { names[it] = command.name }
+        }
         if (command.program == BATTLENET) command.args.getOrNull(command.args.indexOf("launch") + 1)?.takeIf { command.args.contains("launch") }?.let { names[it] = command.name }
     }
 }

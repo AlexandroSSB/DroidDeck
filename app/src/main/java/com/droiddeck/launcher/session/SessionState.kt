@@ -125,6 +125,20 @@ object SessionState {
     @Volatile
     var programArgs: List<String> = emptyList()
     @Volatile
+    var installer: Boolean = false
+    @Volatile
+    var sessionStartedAtMs: Long = 0L
+    @Volatile
+    var hydraShop: String? = null
+    @Volatile
+    var hydraObjectId: String? = null
+    @Volatile
+    var callbackPackage: String? = null
+    @Volatile
+    var returnOnFailure: Boolean = false
+    @Volatile
+    var sessionEnv: List<String> = emptyList()
+    @Volatile
     var gameId: String? = null
     @Volatile
     var steamUi: String? = null

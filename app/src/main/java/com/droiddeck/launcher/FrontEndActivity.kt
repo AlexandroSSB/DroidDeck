@@ -1121,6 +1121,24 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         link.data = null
         link.action = Intent.ACTION_MAIN
         link.removeExtra(GameLaunchIntent.EXTRA_APP_ID)
+        link.removeExtra(GameLaunchIntent.EXTRA_PROGRAM)
+        link.removeExtra(GameLaunchIntent.EXTRA_WINDOW)
+        link.removeExtra(GameLaunchIntent.EXTRA_ARGS)
+        link.removeExtra(GameLaunchIntent.EXTRA_DIR)
+        link.removeExtra(GameLaunchIntent.EXTRA_ENV)
+        link.removeExtra(GameLaunchIntent.EXTRA_HYDRA_SHOP)
+        link.removeExtra(GameLaunchIntent.EXTRA_HYDRA_OBJECT_ID)
+        link.removeExtra(GameLaunchIntent.EXTRA_CALLBACK_PACKAGE)
+        link.removeExtra(GameLaunchIntent.EXTRA_RETURN_ON_FAILURE)
+    }
+
+    private fun Intent.withBridge(bridge: com.droiddeck.launcher.frontend.GameRequest?): Intent = apply {
+        if (bridge == null) return@apply
+        if (bridge.hydraShop != null) putExtra(SessionService.EXTRA_HYDRA_SHOP, bridge.hydraShop)
+        if (bridge.hydraObjectId != null) putExtra(SessionService.EXTRA_HYDRA_OBJECT_ID, bridge.hydraObjectId)
+        if (bridge.callbackPackage != null) putExtra(SessionService.EXTRA_CALLBACK_PACKAGE, bridge.callbackPackage)
+        if (bridge.returnOnFailure) putExtra(SessionService.EXTRA_RETURN_ON_FAILURE, true)
+        if (bridge.env.isNotEmpty()) putExtra(SessionService.EXTRA_SESSION_ENV, bridge.env.toTypedArray())
     }
 
     private fun launchGame(
@@ -1129,6 +1147,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         onHandled: () -> Unit = {},
         onSettled: () -> Unit = {},
         ticket: LaunchTicket? = null,
+        bridge: com.droiddeck.launcher.frontend.GameRequest? = null,
     ) {
         if (!SessionPrefs.soundtracksIngame(this)) com.droiddeck.launcher.playback.SoundtrackController.pause(this)
         if (pkgStage != null) {
@@ -1145,7 +1164,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         val files = game.gameFiles?.takeIf { game.source == com.droiddeck.launcher.stores.Store.XBOX.id }
         val steamClient = Library.fromSteamClient(game)
         if (files == null && !steamClient) {
-            startAndSettle(game, returnHome, onHandled, request, onSettled)
+            startAndSettle(game, returnHome, onHandled, request, onSettled, bridge)
             return
         }
         val app = applicationContext
@@ -1166,22 +1185,26 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     }
                     else -> {
                         if (uncached) android.widget.Toast.makeText(this, getString(R.string.game_steam_offline_uncached, game.name), android.widget.Toast.LENGTH_LONG).show()
-                        startAndSettle(game, returnHome, onHandled, request, onSettled)
+                        startAndSettle(game, returnHome, onHandled, request, onSettled, bridge)
                     }
                 }
             }
         }, "game-launch-check").start()
     }
 
-    private fun startGame(game: Library.SteamGame, returnHome: Boolean, onHandled: () -> Unit, ticket: LaunchTicket): Boolean {
-        if (com.droiddeck.launcher.session.NoSteamLaunch.enabled(this, game)) return launchWithoutSteam(game, returnHome, onHandled, ticket)
+    private fun startGame(
+        game: Library.SteamGame, returnHome: Boolean, onHandled: () -> Unit, ticket: LaunchTicket,
+        bridge: com.droiddeck.launcher.frontend.GameRequest? = null,
+    ): Boolean {
+        if (com.droiddeck.launcher.session.NoSteamLaunch.enabled(this, game)) return launchWithoutSteam(game, returnHome, onHandled, ticket, bridge)
         onHandled()
-        return startWithSteam(game, returnHome)
+        return startWithSteam(game, returnHome, bridge = bridge)
     }
 
     /** Starts the game, then settles its launch. */
     private fun startAndSettle(
         game: Library.SteamGame, returnHome: Boolean, onHandled: () -> Unit, ticket: LaunchTicket, onSettled: () -> Unit,
+        bridge: com.droiddeck.launcher.frontend.GameRequest? = null,
     ) {
         fun settle(started: Boolean) = if (started) onSettled() else launchCoordinator.releaseHandling(ticket)
         // Steam starts the game, so the session gets its trainers here, as in launchWithoutSteam.
@@ -1191,7 +1214,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             runCatching { com.droiddeck.launcher.frontend.Trainers.load(app, folder).any { it.enabled } }.getOrDefault(false)
         if (!wantsTrainers || !com.droiddeck.launcher.session.NoSteamLaunch.needsAddedGame(game) ||
             com.droiddeck.launcher.session.NoSteamLaunch.enabled(this, game)) {
-            settle(startGame(game, returnHome, onHandled, ticket))
+            settle(startGame(game, returnHome, onHandled, ticket, bridge))
             return
         }
         Thread({
@@ -1203,13 +1226,14 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             ui.post {
                 onHandled()
                 settle(launchCoordinator.isCurrent(ticket) && !isFinishing && !isDestroyed &&
-                    startWithSteam(game, returnHome, trainers, trainerGame))
+                    startWithSteam(game, returnHome, trainers, trainerGame, bridge))
             }
         }, "game-trainers").start()
     }
 
     private fun startWithSteam(
         game: Library.SteamGame, returnHome: Boolean, trainers: String? = null, trainerGame: String? = null,
+        bridge: com.droiddeck.launcher.frontend.GameRequest? = null,
     ): Boolean {
         if (SessionState.running && !SessionState.closing) {
             if (SessionState.mode != SessionService.MODE_STEAM) {
@@ -1242,6 +1266,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 if (trainerGame != null) putExtra(SessionService.EXTRA_TRAINER_GAME, trainerGame)
             }
             .playing(game)
+            .withBridge(bridge)
         return startSession(next, steamSession = true)
     }
 
@@ -1263,6 +1288,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         returnHome: Boolean,
         onHandled: () -> Unit = {},
         ticket: LaunchTicket? = null,
+        bridge: com.droiddeck.launcher.frontend.GameRequest? = null,
     ): Boolean {
         if (pkgStage != null) {
             onHandled()
@@ -1291,7 +1317,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 }
                 // The shortcut can no longer be started directly, such as when its ID became shared; Steam still can.
                 if (command == null && game.library == Library.STEAM_SHORTCUT) {
-                    if (!startWithSteam(game, returnHome, trainers, trainerGame)) launchCoordinator.releaseHandling(request)
+                    if (!startWithSteam(game, returnHome, trainers, trainerGame, bridge)) launchCoordinator.releaseHandling(request)
                     return@post
                 }
                 if (command == null) {
@@ -1309,6 +1335,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     .putExtra(SessionService.EXTRA_TRAINERS, trainers)
                     .putExtra(SessionService.EXTRA_TRAINER_GAME, trainerGame)
                     .playing(game)
+                    .withBridge(bridge)
                 when {
                     !SessionState.running || SessionState.closing -> startSessionOrWait(next)
                     command.program == com.droiddeck.launcher.session.NoSteamLaunch.BATTLENET && handToBattleNet(command.args, next, request, returnHome) -> {}
@@ -1472,16 +1499,31 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             launchCoordinator.consume(link.ticket)
             return
         }
+        val linkIntent = link.owner
+        fun consume() {
+            if (!launchCoordinator.consume(link.ticket)) return
+            if (intent === linkIntent) clearGameLinkIntent(linkIntent)
+        }
+        if (request.installer && request.program != null) {
+            if (!launchCoordinator.beginHandling(link.ticket)) return
+            launchInstaller(request.program, request.title, request.window, request.args, link.ticket, returnHome = true, onSettled = ::consume, bridge = request)
+            return
+        }
         val game = request.find(games, byTitle = scanned)
         if (!scanned && game == null) return
         gameLinkTried = true
         ui.postDelayed({
             if (!isDestroyed && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) syncDualPanel()
         }, LINK_PANEL_MS)
-        val linkIntent = link.owner
-        fun consume() {
-            if (!launchCoordinator.consume(link.ticket)) return
-            if (intent === linkIntent) clearGameLinkIntent(linkIntent)
+        if (game == null && request.program != null && com.droiddeck.launcher.session.NoSteamLaunch.isInstallerProgram(request.program)) {
+            if (!launchCoordinator.beginHandling(link.ticket)) return
+            launchInstaller(request.program, request.title, window = true, request.args, link.ticket, returnHome = true, onSettled = ::consume, bridge = request)
+            return
+        }
+        if (game == null && request.program != null) {
+            if (!launchCoordinator.beginHandling(link.ticket)) return
+            launchUnindexedProgram(request.program, request.title, request.window, request.args, link.ticket, returnHome = true, onSettled = ::consume, bridge = request)
+            return
         }
         if (game == null) {
             consume()
@@ -1491,8 +1533,139 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 android.widget.Toast.LENGTH_LONG).show()
         } else {
             if (!launchCoordinator.beginHandling(link.ticket)) return
-            prepareAndLaunch(game, game.launchKey, link.ticket, returnHome = true, onSettled = ::consume)
+            prepareAndLaunch(game, game.launchKey, link.ticket, returnHome = true, onSettled = ::consume, bridge = request)
         }
+    }
+
+    private fun launchUnindexedProgram(
+        program: java.io.File,
+        title: String?,
+        window: Boolean,
+        args: List<String>,
+        ticket: LaunchTicket,
+        returnHome: Boolean,
+        onSettled: () -> Unit,
+        bridge: com.droiddeck.launcher.frontend.GameRequest? = null,
+    ) {
+        if (pkgStage != null) {
+            launchCoordinator.releaseHandling(ticket)
+            android.widget.Toast.makeText(this, R.string.main_wait_install_game, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val app = applicationContext
+        Thread({
+            val folder = program.parentFile
+            val added = folder?.let { runCatching { com.droiddeck.launcher.frontend.AddedGames.single(app, it.canonicalPath, reuse = true) }.getOrNull() }
+            val command = added?.takeUnless { it.linux || it.mac }?.let {
+                com.droiddeck.launcher.session.NoSteamLaunch.addedCommand(it)
+            }
+            ui.post {
+                if (!launchCoordinator.isCurrent(ticket) || isFinishing || isDestroyed) {
+                    launchCoordinator.releaseHandling(ticket)
+                    return@post
+                }
+                if (command == null) {
+                    launchInstaller(program, title, window = window, args = args, ticket = ticket, returnHome = returnHome, onSettled = onSettled, bridge = bridge)
+                    return@post
+                }
+                com.droiddeck.launcher.session.NoSteamLaunch.remember(command)
+                val next = Intent(this, SessionActivity::class.java)
+                    .returnTo(returnHome)
+                    .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_RUN)
+                    .putExtra(SessionService.EXTRA_PROGRAM, command.program)
+                    .putExtra(SessionService.EXTRA_PROGRAM_ARGS, (command.args + args).toTypedArray())
+                    .putExtra(SessionService.EXTRA_GAME_ID, com.droiddeck.launcher.session.NoSteamLaunch.settingsId(added).toString())
+                    .withBridge(bridge)
+                val started = when {
+                    !SessionState.running || SessionState.closing -> startSessionOrWait(next)
+                    SessionState.mode == SessionService.MODE_RUN &&
+                        SessionState.program == command.program &&
+                        SessionState.programArgs == command.args -> {
+                        startActivity(Intent(this, SessionActivity::class.java).setAction(SessionService.ACTION_RESUME)
+                            .returnTo(returnHome)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                        true
+                    }
+                    else -> {
+                        pendingSwitch = next
+                        true
+                    }
+                }
+                if (started) onSettled() else launchCoordinator.releaseHandling(ticket)
+            }
+        }, "unindexed-program-launch").start()
+    }
+
+    private fun launchInstaller(
+        program: java.io.File,
+        title: String?,
+        window: Boolean,
+        args: List<String>,
+        ticket: LaunchTicket,
+        returnHome: Boolean,
+        onSettled: () -> Unit,
+        bridge: com.droiddeck.launcher.frontend.GameRequest? = null,
+    ) {
+        if (pkgStage != null) {
+            launchCoordinator.releaseHandling(ticket)
+            android.widget.Toast.makeText(this, R.string.main_wait_install_game, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val app = applicationContext
+        Thread({
+            val guestPath = com.droiddeck.launcher.session.NoSteamLaunch.installerGuestPath(app, program)
+            val guestDir = bridge?.dir?.let { raw ->
+                if (raw.startsWith("/")) {
+                    val file = java.io.File(raw)
+                    com.droiddeck.launcher.frontend.AddedGames.guestPath(app, file)
+                        ?: raw.takeIf { it.startsWith("/mnt/") || it.startsWith("/root/") }
+                } else null
+            }
+            val isWizard = window || com.droiddeck.launcher.session.NoSteamLaunch.isInstallerProgram(program)
+            ui.post {
+                if (!launchCoordinator.isCurrent(ticket) || isFinishing || isDestroyed) {
+                    launchCoordinator.releaseHandling(ticket)
+                    return@post
+                }
+                if (guestPath == null) {
+                    onSettled()
+                    syncDualPanel()
+                    android.widget.Toast.makeText(this, R.string.game_link_invalid, android.widget.Toast.LENGTH_LONG).show()
+                    return@post
+                }
+                val command = com.droiddeck.launcher.session.NoSteamLaunch.installerCommand(
+                    guestPath,
+                    title?.takeIf { it.isNotBlank() } ?: program.name,
+                    window,
+                    args,
+                    dir = guestDir,
+                )
+                com.droiddeck.launcher.session.NoSteamLaunch.remember(command)
+                val next = Intent(this, SessionActivity::class.java)
+                    .returnTo(returnHome)
+                    .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_RUN)
+                    .putExtra(SessionService.EXTRA_PROGRAM, command.program)
+                    .putExtra(SessionService.EXTRA_PROGRAM_ARGS, command.args.toTypedArray())
+                    .putExtra(SessionService.EXTRA_INSTALLER, isWizard)
+                    .withBridge(bridge)
+                val started = when {
+                    !SessionState.running || SessionState.closing -> startSessionOrWait(next)
+                    SessionState.mode == SessionService.MODE_RUN &&
+                        SessionState.program == command.program &&
+                        SessionState.programArgs == command.args -> {
+                        startActivity(Intent(this, SessionActivity::class.java).setAction(SessionService.ACTION_RESUME)
+                            .returnTo(returnHome)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                        true
+                    }
+                    else -> {
+                        pendingSwitch = next
+                        true
+                    }
+                }
+                if (started) onSettled() else launchCoordinator.releaseHandling(ticket)
+            }
+        }, "installer-launch").start()
     }
 
     private fun launchUserApp(app: com.droiddeck.launcher.runtime.UserApps.App) {
@@ -2853,6 +3026,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         ticket: LaunchTicket? = null,
         returnHome: Boolean = false,
         onSettled: () -> Unit = {},
+        bridge: com.droiddeck.launcher.frontend.GameRequest? = null,
     ) {
         if (pkgStage != null) {
             ticket?.let {
@@ -2872,7 +3046,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         com.droiddeck.launcher.frontend.AutoComponents.beforeLaunch(this, g, onBlocked = { done(); onSettled() }) {
             if (!launchCoordinator.isCurrent(request) || isFinishing || isDestroyed) { done(); return@beforeLaunch }
             com.droiddeck.launcher.stores.StoreLaunch.prepare(this, g) {
-                if (launchCoordinator.isCurrent(request) && !isFinishing && !isDestroyed) launchGame(g, returnHome, done, onSettled, request)
+                if (launchCoordinator.isCurrent(request) && !isFinishing && !isDestroyed) launchGame(g, returnHome, done, onSettled, request, bridge)
                 else done()
             }
         }

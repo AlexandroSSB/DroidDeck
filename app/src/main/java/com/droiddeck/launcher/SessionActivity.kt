@@ -1179,6 +1179,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             SessionState.steamUi = intent.getStringExtra(SessionService.EXTRA_STEAM_UI)
             SessionState.steamUrl = intent.getStringExtra(SessionService.EXTRA_STEAM_URL)
             SessionState.steamVr = intent.getBooleanExtra(EXTRA_STEAMVR, false)
+            SessionState.installer = intent.getBooleanExtra(SessionService.EXTRA_INSTALLER, false)
+            SessionState.hydraShop = intent.getStringExtra(SessionService.EXTRA_HYDRA_SHOP)
+            SessionState.hydraObjectId = intent.getStringExtra(SessionService.EXTRA_HYDRA_OBJECT_ID)
+            SessionState.callbackPackage = intent.getStringExtra(SessionService.EXTRA_CALLBACK_PACKAGE)
+            SessionState.returnOnFailure = intent.getBooleanExtra(SessionService.EXTRA_RETURN_ON_FAILURE, false)
+            SessionState.sessionEnv = intent.getStringArrayExtra(SessionService.EXTRA_SESSION_ENV)?.toList().orEmpty()
         } else if (intent.getBooleanExtra(EXTRA_STEAMVR, false) && SessionState.mode == SessionService.MODE_STEAM) {
             SessionState.steamVr = true
         }
@@ -3790,6 +3796,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 restoreSlot = intent.getStringExtra(SessionService.EXTRA_SNAPSHOT_SLOT),
                 trainers = intent.getStringExtra(SessionService.EXTRA_TRAINERS),
                 trainerGame = intent.getStringExtra(SessionService.EXTRA_TRAINER_GAME),
+                installer = intent.getBooleanExtra(SessionService.EXTRA_INSTALLER, false),
+                hydraShop = intent.getStringExtra(SessionService.EXTRA_HYDRA_SHOP),
+                hydraObjectId = intent.getStringExtra(SessionService.EXTRA_HYDRA_OBJECT_ID),
+                callbackPackage = intent.getStringExtra(SessionService.EXTRA_CALLBACK_PACKAGE),
+                returnOnFailure = intent.getBooleanExtra(SessionService.EXTRA_RETURN_ON_FAILURE, false),
+                sessionEnv = intent.getStringArrayExtra(SessionService.EXTRA_SESSION_ENV)?.toList()?.toTypedArray(),
             )
             intent.getStringExtra(EXTRA_PLAYED_GAME)?.let { com.droiddeck.launcher.frontend.Library.recordPlayed(this, it) }
         }
@@ -4386,9 +4398,35 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         handler.post(poll)
     }
 
+    private var endedBroadcastKey: String? = null
+
+    private fun isInstallerSession(): Boolean =
+        SessionState.installer || intent.getBooleanExtra(SessionService.EXTRA_INSTALLER, false)
+
+    private fun sendSessionEndedBroadcast(status: Int) {
+        val pkg = SessionState.callbackPackage?.takeIf { it.isNotBlank() } ?: return
+        val key = "${SessionState.sessionId ?: SessionState.sessionStartedAtMs}:$status"
+        if (endedBroadcastKey == key) return
+        endedBroadcastKey = key
+        val elapsedMs = SessionState.sessionStartedAtMs.takeIf { it > 0L }?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) } ?: 0L
+        val kind = if (isInstallerSession()) "installer" else "game"
+        val out = Intent(com.droiddeck.launcher.frontend.GameLaunchIntent.ACTION_SESSION_ENDED)
+            .setPackage(pkg)
+            .putExtra("shop", SessionState.hydraShop)
+            .putExtra("objectId", SessionState.hydraObjectId)
+            .putExtra("kind", kind)
+            .putExtra("exitCode", status)
+            .putExtra("elapsedMs", elapsedMs)
+            .putExtra("programPath", SessionState.program)
+            .putExtra("logPath", SessionState.logFile?.absolutePath)
+        sendBroadcast(out)
+    }
+
     private fun onSessionEnded(status: Int) {
         recordFexKernelRejection(SessionState.logFile)
         ended = true
+        if (isInstallerSession() && status == 0) com.droiddeck.launcher.frontend.AddedGamesPublisher.later(this)
+        sendSessionEndedBroadcast(status)
         SessionState.closeEndedScreen = closeEndedScreen
         runOnUiThread { com.droiddeck.launcher.session.KeepTopActivity.end() }
         runOnUiThread { refreshAirTriggers() }
@@ -4427,6 +4465,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private fun showEnded(status: Int, hint: EndHint?) {
         if (status == 0 && hint?.evenOnSuccess != true) {
+            finish()
+            return
+        }
+        if (status != 0 && SessionState.returnOnFailure && isInstallerSession()) {
             finish()
             return
         }
@@ -5623,7 +5665,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         dualControlsProvisional = ::loading.isInitialized && loading.visible
     }
 
-    private val desktopSession get() = activeSessionMode() == SessionService.MODE_DESKTOP
+    private val desktopSession get() = activeSessionMode() == SessionService.MODE_DESKTOP || isInstallerSession()
 
     private fun leaveDeckPanel() {
         if (secondScreenMode == SecondScreenMode.DECK_CONTROLS && !SessionState.deckPad) selectSecondScreenMode(secondScreenMode)
@@ -6115,12 +6157,18 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private fun refreshInputProfile() {
         val library = com.droiddeck.launcher.input.InputLibraries.read(this)
-        val desktop = activeSessionMode() == SessionService.MODE_DESKTOP
-        val game = inputGameKey()
+        val installerMode = isInstallerSession()
+        val desktop = activeSessionMode() == SessionService.MODE_DESKTOP || installerMode
+        val game = if (installerMode) null else inputGameKey()
         SessionState.inputGame = game
         gameDeadZone = game?.let { library.games[it]?.deadZone }
         padBridge?.setStickDeadZone(gameDeadZone ?: ControllerPrefs.deadZone(this))
-        inputProfile = library.compileActive(desktop, secondScreenMode.panel(this), game)
+        val compiled = library.compileActive(desktop, secondScreenMode.panel(this), game)
+        inputProfile = if (installerMode) compiled
+            .withBinding(InputRole.PHYSICAL, InputControl.LB, InputAction.Keys(listOf(42, 15)))
+            .withBinding(InputRole.PHYSICAL, InputControl.RB, InputAction.Keys(listOf(15)))
+            .withBinding(InputRole.PHYSICAL, InputControl.Y, InputAction.Keys(listOf(57)))
+        else compiled
         stockInputProfile = library.compileStock(desktop, secondScreenMode.panel(this), game)
         primaryInputLayout = library.activeLayout(desktop, InputRole.PRIMARY, game)
         adaptiveSticks = primaryInputLayout?.adaptiveSticks

@@ -30,8 +30,7 @@ object GameFiles {
         val name = displayName(context, uri)
         val extension = name?.substringAfterLast('.', "").orEmpty()
         if (extension.lowercase(java.util.Locale.ROOT) in GameRequest.PROGRAMS) {
-            val program = localFile(context, uri)?.takeIf { it.isFile } ?: return null
-            return GameRequest(title = name?.substringBeforeLast('.'), program = program.canonicalFile)
+            return readProgram(context, uri, name)
         }
         val stream = when (uri.scheme) {
             "content" -> runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
@@ -41,6 +40,39 @@ object GameFiles {
         } ?: return null
         val id = stream.use(::read) ?: return null
         GameRequest(id, GameRequest.sourceOf(extension), name?.substringBeforeLast('.'))
+    }.getOrNull()
+
+    internal fun readProgram(
+        context: Context,
+        uri: Uri,
+        knownName: String? = null,
+        installer: Boolean = false,
+        window: Boolean = true,
+        args: List<String> = emptyList(),
+        dir: String? = null,
+        env: List<String> = emptyList(),
+        hydraShop: String? = null,
+        hydraObjectId: String? = null,
+        callbackPackage: String? = null,
+        returnOnFailure: Boolean = false,
+    ): GameRequest? = runCatching {
+        val name = knownName ?: displayName(context, uri)
+        val extension = name?.substringAfterLast('.', "").orEmpty()
+        if (extension.lowercase(java.util.Locale.ROOT) !in GameRequest.PROGRAMS) return null
+        val program = localFile(context, uri)?.takeIf { it.isFile } ?: return null
+        GameRequest(
+            title = name?.substringBeforeLast('.'),
+            program = program.canonicalFile,
+            installer = installer,
+            window = window,
+            args = args,
+            dir = dir,
+            env = env,
+            hydraShop = hydraShop,
+            hydraObjectId = hydraObjectId,
+            callbackPackage = callbackPackage,
+            returnOnFailure = returnOnFailure,
+        )
     }.getOrNull()
 
     private fun displayName(context: Context, uri: Uri): String? = when (uri.scheme) {

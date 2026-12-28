@@ -7,8 +7,31 @@ object GameIdentifier {
     private const val MAX_PARENT_DEPTH = 6
     internal const val SPACEWAR = 480
 
-    enum class Source { STEAM_APPID_TXT, STEAM_MANIFEST_ACF, STEAM_EMU_INI, GOG_INFO, PE_VERSION, FILENAME, NONE }
+    enum class Source { HYDRA_JSON, STEAM_APPID_TXT, STEAM_MANIFEST_ACF, STEAM_EMU_INI, GOG_INFO, PE_VERSION, FILENAME, NONE }
     enum class Confidence { HIGH, MEDIUM, LOW }
+
+    const val HYDRA_META_FILE = ".hydra.json"
+
+    data class HydraMeta(
+        val shop: String? = null,
+        val objectId: String? = null,
+        val title: String? = null,
+        val exe: String? = null,
+        val workdir: String? = null,
+        val launchOptions: String? = null,
+    )
+
+    fun readHydraMeta(dir: File): HydraMeta? {
+        val text = readSmallTextFile(File(dir, HYDRA_META_FILE), 64L * 1024) ?: return null
+        val shop = jsonStringValue(text, "shop")?.lowercase()
+        val objectId = jsonStringValue(text, "objectId")
+        val title = jsonStringValue(text, "title")?.takeIf { it.isNotBlank() }
+        val exe = jsonStringValue(text, "exe")?.takeIf { it.isNotBlank() }
+        val workdir = jsonStringValue(text, "workdir")?.takeIf { it.isNotBlank() }
+        val launchOptions = jsonStringValue(text, "launchOptions")?.takeIf { it.isNotBlank() }
+        if (shop == null && objectId == null && title == null && exe == null) return null
+        return HydraMeta(shop, objectId, title, exe, workdir, launchOptions)
+    }
 
     data class GameIdentity(
         val appId: Int? = null,
@@ -24,15 +47,19 @@ object GameIdentifier {
     fun identify(exeFile: File): GameIdentity {
         val dirs = ancestorDirs(exeFile)
 
+        val hydra = dirs.firstNotNullOfOrNull { readHydraMeta(it) }
+        val hydraAppId = hydra?.takeIf { it.shop == "steam" }?.objectId?.toIntOrNull()?.takeIf { it > 0 && it != SPACEWAR }
+        val hydraGogId = hydra?.takeIf { it.shop == "gog" }?.objectId?.takeIf { it.isNotBlank() }
         val steamAppId = dirs.firstNotNullOfOrNull { readSteamAppIdTxt(it) }
         val emuAppId = dirs.firstNotNullOfOrNull { readEmuIniAppId(it) }
         val acf = resolveSteamManifest(exeFile, dirs)
         val gog = dirs.firstNotNullOfOrNull { readGogInfo(it) }
         val peName = PeVersionInfo.bestName(PeVersionInfo.read(exeFile))?.takeUnless { isJunkPeName(it) }
 
-        val appId = acf?.appId ?: steamAppId ?: emuAppId
+        val appId = hydraAppId ?: acf?.appId ?: steamAppId ?: emuAppId
 
         val nameHit: Pair<String, Source>? = when {
+            hydra?.title != null -> hydra.title to Source.HYDRA_JSON
             acf?.name != null -> acf.name to Source.STEAM_MANIFEST_ACF
             gog?.name != null -> gog.name to Source.GOG_INFO
             peName != null -> peName to Source.PE_VERSION
@@ -40,6 +67,7 @@ object GameIdentifier {
         }
 
         val primary: Source = when {
+            hydraAppId != null || hydraGogId != null -> Source.HYDRA_JSON
             acf?.appId != null -> Source.STEAM_MANIFEST_ACF
             steamAppId != null -> Source.STEAM_APPID_TXT
             emuAppId != null -> Source.STEAM_EMU_INI
@@ -48,6 +76,7 @@ object GameIdentifier {
 
         val confidence = when {
             appId != null -> Confidence.HIGH
+            hydraGogId != null || nameHit?.second == Source.HYDRA_JSON -> Confidence.HIGH
             nameHit?.second == Source.GOG_INFO -> Confidence.HIGH
             nameHit?.second == Source.PE_VERSION -> Confidence.MEDIUM
             else -> Confidence.LOW
@@ -55,7 +84,7 @@ object GameIdentifier {
 
         return GameIdentity(
             appId = appId,
-            gogId = gog?.id,
+            gogId = hydraGogId ?: gog?.id,
             name = nameHit?.first?.let(::normalizeName)?.takeIf { it.isNotBlank() },
             source = primary,
             confidence = confidence,

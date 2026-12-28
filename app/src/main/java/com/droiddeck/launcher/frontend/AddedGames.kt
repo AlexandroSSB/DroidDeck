@@ -136,7 +136,7 @@ object AddedGames {
         kept?.name(key)?.let { identified[key] = it; return it.ifEmpty { null } }
         val id = runCatching { GameIdentifier.identify(exe) }.getOrNull()
         val found = id?.name?.takeIf {
-            id.nameSource in setOf(GameIdentifier.Source.STEAM_MANIFEST_ACF, GameIdentifier.Source.GOG_INFO, GameIdentifier.Source.PE_VERSION)
+            id.nameSource in setOf(GameIdentifier.Source.HYDRA_JSON, GameIdentifier.Source.STEAM_MANIFEST_ACF, GameIdentifier.Source.GOG_INFO, GameIdentifier.Source.PE_VERSION)
         }
         val name = found?.let { if (id?.nameSource == GameIdentifier.Source.PE_VERSION) betterSpelling(underscoresToSpaces(it), folder.name) else it }
         identified[key] = name.orEmpty()
@@ -683,18 +683,24 @@ object AddedGames {
             if (sidecar?.store == Store.ROCKSTAR && sidecar.launcher != com.droiddeck.launcher.stores.StoreLaunch.LAUNCHER) return
             sidecar?.takeIf { it.id.isNotEmpty() }?.let { SessionPrefs.followStoreGame(context, "${it.store.id}:${it.id}", folder.path) { old -> !File(old).exists() } }
             if (sidecar?.isMac == true) { macGame(context, folder, sidecar)?.let(out::add); return }
+            val hydra = if (sidecar == null) GameIdentifier.readHydraMeta(folder) else null
+            val hydraExe = hydra?.exe?.let { raw ->
+                val f = File(raw)
+                val target = if (f.isAbsolute) f else File(folder, raw)
+                target.takeIf { it.isFile }
+            }
             val ranking = rank(folder, reuse)
             val candidates = ranking.exes
             val picked = SessionPrefs.addedGameExe(context, folder.path)
             val chosen = picked.takeIf { it.isNotEmpty() }?.let { File(it) }?.takeIf { it.isFile }
                 ?: single?.takeIf { it.picked }?.let { File(it.exe) }?.takeIf { it.isFile }
-            val found = chosen ?: sidecar?.exeFile(folder)?.takeIf { it.isFile } ?: candidates.firstOrNull() ?: return
+            val found = chosen ?: hydraExe ?: sidecar?.exeFile(folder)?.takeIf { it.isFile } ?: candidates.firstOrNull() ?: return
             val storeLauncher = sidecar?.takeIf { chosen == null || canonical(chosen) == canonical(it.exeFile(folder)) || com.droiddeck.launcher.stores.StoreLaunch.runsPicked(folder, it, chosen) }
                 ?.launcherFile(folder)?.takeIf { it.isFile && com.droiddeck.launcher.stores.StoreLaunch.refreshLauncher(context, folder, sidecar) }
             val launch = storeLauncher ?: found
             val foundGuest = guestPath(context, launch)
             if (foundGuest == null) { Log.w(TAG, "${folder.name}: the session cannot see ${launch.path}"); return }
-            val autoName = sidecar?.title ?: identifiedName(folder, found) ?: folder.name
+            val autoName = sidecar?.title ?: hydra?.title ?: identifiedName(folder, found) ?: folder.name
             val crc = CRC32().apply { update(("\"${foundGuest.replaceFirst(Regex("^$LIBRARY/"), "$LEGACY_LIBRARY/")}\"" + autoName).toByteArray()) }.value
             val appId = SessionPrefs.addedGameAppId(context, folder.path, crc or 0x80000000L)
             if (sidecar?.store == Store.ROCKSTAR) com.droiddeck.launcher.stores.rockstar.RockstarLaunch.applyDefaults(context, sidecar.id, appId)
@@ -717,7 +723,13 @@ object AddedGames {
             val sidecarDir = sidecar?.workdir?.takeIf { storeOwnExe }?.let { dir ->
                 guestPath(context, if (dir.isEmpty()) folder else File(folder, dir))
             }
+            val hydraDir = hydra?.workdir?.let { raw ->
+                val f = File(raw)
+                val target = if (f.isAbsolute) f else File(folder, raw)
+                target.takeIf { it.isDirectory }?.let { guestPath(context, it) }
+            }
             val guestDir = SessionPrefs.addedGameStartIn(context, folder.path).takeIf { sidecar == null && it.isNotEmpty() }
+                ?: hydraDir
                 ?: sidecarDir
                 ?: guestPath(context, (if (adopted != null) adopted else launch).parentFile ?: folder) ?: return
             if (adopted == null && SessionPrefs.addedGameAdopted(context, folder.path, "Exe") == null &&
@@ -732,7 +744,7 @@ object AddedGames {
                 source = sidecar?.store?.id ?: Library.ADDED, storeId = sidecar?.id,
                 exeUncertain = sidecar == null && chosen == null && adopted == null && ranking.uncertain,
                 launchOptions = when {
-                    sidecar == null -> SessionPrefs.addedGameLaunch(context, folder.path)
+                    sidecar == null -> SessionPrefs.addedGameLaunch(context, folder.path).ifEmpty { hydra?.launchOptions.orEmpty() }
                     sidecar.store == Store.UBISOFT -> com.droiddeck.launcher.stores.ubisoft.UbisoftConnect.launchOptions(context)
                     sidecar.store == Store.EA -> SessionPrefs.addedGameLaunch(context, folder.path)
                     else -> ""

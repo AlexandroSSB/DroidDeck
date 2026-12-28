@@ -9,6 +9,15 @@ class GameRequest(
     val source: String = Library.SOURCE_STEAM,
     val title: String? = null,
     val program: File? = null,
+    val installer: Boolean = false,
+    val window: Boolean = true,
+    val args: List<String> = emptyList(),
+    val dir: String? = null,
+    val env: List<String> = emptyList(),
+    val hydraShop: String? = null,
+    val hydraObjectId: String? = null,
+    val callbackPackage: String? = null,
+    val returnOnFailure: Boolean = false,
 ) {
     fun find(games: List<Library.SteamGame>, byTitle: Boolean = true): Library.SteamGame? {
         program?.let { return owner(games, it) }
@@ -33,7 +42,7 @@ class GameRequest(
     }
 
     companion object {
-        val PROGRAMS = setOf("exe", "bat")
+        val PROGRAMS = setOf("exe", "bat", "msi")
         private const val CUSTOM_GAME = "CUSTOM_GAME"
         private const val CUSTOM_EXTENSION = "pcgame"
         private val DAIJISHOU = setOf("# Daijishou Player Template", "# DST")
