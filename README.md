@@ -5,12 +5,16 @@
   </picture>
 </p>
 
-<h2 align="center">DroidDeck Hydra — Companion Fork for Hydra Launcher Android</h2>
+<h2 align="center">DroidDeck Hydra — Companion Fork for Hydra Android Port</h2>
 
-> **Built Exclusively for Hydra Launcher Android:** This fork (`com.droiddeck.hydra`, app name **DroidDeck Hydra**) is made **only** to work in pair with **[Hydra Launcher Android (`AlexandroSSB/hydra`)](https://github.com/AlexandroSSB/hydra)**.
+> [!WARNING]
+> **Work in Progress (WIP):** This companion fork is under active development and has **only been tested on an AYN Thor**. Behavior on other Android devices has not yet been verified.
+
+> [!IMPORTANT]
+> **Built Exclusively for Hydra Android Port:** This fork (`com.droiddeck.hydra`, app name **DroidDeck Hydra**) is made **only** to work in pair with **[Hydra Android Port (`AlexandroSSB/hydra-android-port`)](https://github.com/AlexandroSSB/hydra-android-port)**.
 > - Based on upstream DroidDeck's stable `main` branch with **only** the Hydra bridge & controller-wizard integration added (no extra experimental/performance patches).
 > - Uses a separate package ID (`com.droiddeck.hydra`) so you can keep it installed **side-by-side** with official [DroidDeck (`Droid-Deck/DroidDeck`)](https://github.com/Droid-Deck/DroidDeck).
-> - If you want standalone DroidDeck without Hydra Android, use the official repository: **[Droid-Deck/DroidDeck](https://github.com/Droid-Deck/DroidDeck)**.
+> - If you want standalone DroidDeck without Hydra Android Port, use the official repository: **[Droid-Deck/DroidDeck](https://github.com/Droid-Deck/DroidDeck)**.
 
 ## What This Companion Fork Adds
 
@@ -38,7 +42,7 @@ DroidDeck brings the SteamOS experience to Android: Steam Gaming Mode, full Linu
 
 1. 64-bit Android 8.0 or newer on Adreno 650, 725 or newer, any 8xx, or the Retroid Pocket Duo (Adreno 722). Other Adreno 6xx and 710/720/722, Mali, Xclipse and PowerVR are experimental. No root needed.
 2. About 3 GB free for the runtime, plus 1.1 GB for the desktop and emulators.
-3. Build or install the **DroidDeck Hydra** (`com.droiddeck.hydra`) APK from this repository alongside **[Hydra Launcher Android](https://github.com/AlexandroSSB/hydra)**, open **DroidDeck Hydra** once to download its runtime/Proton, and manage & launch PC games directly from Hydra Android.
+3. Build or install the **DroidDeck Hydra** (`com.droiddeck.hydra`) APK from this repository alongside **[Hydra Android Port](https://github.com/AlexandroSSB/hydra-android-port)**, open **DroidDeck Hydra** once to download its runtime/Proton, and manage & launch PC games directly from Hydra Android Port.
 4. On Android 14 and newer, turn on **Disable child process restrictions** in Developer options. On Android 12 and 13, Steam's first launch shows a **Fix it for me** button that walks you through it.
 
 ## Build
