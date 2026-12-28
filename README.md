@@ -1,50 +1,45 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="artwork/droiddeck-banner-dark.svg">
-    <img alt="DroidDeck" src="artwork/droiddeck-banner-light.svg" width="100%">
+    <img alt="DroidDeck Hydra" src="artwork/droiddeck-banner-light.svg" width="100%">
   </picture>
 </p>
+
+<h2 align="center">DroidDeck Hydra — Companion Fork for Hydra Launcher Android</h2>
+
+> **Built Exclusively for Hydra Launcher Android:** This fork (`com.droiddeck.hydra`, app name **DroidDeck Hydra**) is made **only** to work in pair with **[Hydra Launcher Android (`AlexandroSSB/hydra`)](https://github.com/AlexandroSSB/hydra)**.
+> - Based on upstream DroidDeck's stable `main` branch with **only** the Hydra bridge & controller-wizard integration added (no extra experimental/performance patches).
+> - Uses a separate package ID (`com.droiddeck.hydra`) so you can keep it installed **side-by-side** with official [DroidDeck (`Droid-Deck/DroidDeck`)](https://github.com/Droid-Deck/DroidDeck).
+> - If you want standalone DroidDeck without Hydra Android, use the official repository: **[Droid-Deck/DroidDeck](https://github.com/Droid-Deck/DroidDeck)**.
+
+## What This Companion Fork Adds
+
+- **Side-by-Side Package (`com.droiddeck.hydra`):** Installs alongside official `com.droiddeck.launcher` with its own runtime and prefixes.
+- **`HydraBridgeProvider` (`content://com.droiddeck.hydra.hydra`):**
+  - `resolve_path` — maps internal storage & microSD paths to exact DroidDeck Linux / Windows `Z:\...` guest paths.
+  - `list_capabilities` — exposes installed Proton versions, FEX presets, sync backends, resolutions, and HUD state to Hydra Android.
+  - `get_game_info` / `set_game_config` — lets Hydra's **DroidDeck & Compat** tab configure per-game Proton, FEX, Sync, resolution, MangoApp HUD, NoSteam direct launch, DirectController, launch options, and env vars.
+  - `register_game_root` / `refresh_library` — auto-registers Hydra's game folders into DroidDeck and Steam UI shortcuts.
+  - `export_prefix_saves` / `prepare_prefix_import` / `apply_prefix_saves` — scoped Proton-prefix save bridge (skipping shader/FEX caches) powering Hydra `.zip` save backups, **Hydra Cloud Saves v2**, and local achievement scanning without root.
+- **Controller-Driven `setup.exe` Wizard:** Auto-enables Desktop pointer/scroll profile (`LB`/`RB` = `Shift+Tab`/`Tab`, `Y` = `Space`, `X` = `Enter`, dual-screen bottom Trackpad) + `PROTON_USE_XALIA=1` during installer sessions.
+- **`.hydra.json` Recognition & Session Callbacks:** Reads `.hydra.json` for deterministic game identity, launches unindexed executables directly, and broadcasts `ACTION_DROIDDECK_SESSION_ENDED` (exit code + playtime) back to Hydra.
+
+---
+
+## About Upstream DroidDeck
 
 DroidDeck brings the SteamOS experience to Android: Steam Gaming Mode, full Linux desktop, integration with GOG, Epic Games, Xbox, and other storefronts, Steam VR, and more!
 
 <p align="center"><b>100% open source. No ads. No Subscriptions. No telemetry. No proprietary components. No source withheld.</b></p>
 
-<p align="center">
-  <a href="https://github.com/Droid-Deck/DroidDeck/releases/download/0.9.0/DroidDeck-0.9.0.apk"><img src="https://img.shields.io/badge/Download-DroidDeck%200.9.0%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download DroidDeck 0.9.0"></a>
-  <a href="https://droid-deck.dev/install/?build=preview"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FDroid-Deck%2FDroidDeck-CI%2Fmain%2Fcatalog.json&amp;query=%24.preview.tag&amp;label=Preview&amp;color=F5A623&amp;style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Get the latest Preview build from main"></a>
-  <a href="https://discord.gg/JRGAvawjsm"><img src="https://img.shields.io/badge/Discord-Join%20us-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the DroidDeck Discord"></a>
-</p>
+> Official upstream DroidDeck website & standalone releases: [droid-deck.dev](https://droid-deck.dev) · [Droid-Deck/DroidDeck](https://github.com/Droid-Deck/DroidDeck).
 
-<p align="center">
-  <a href="https://www.star-history.com/droid-deck/droiddeck"><img src="https://api.star-history.com/badge?repo=Droid-Deck/DroidDeck&type=rank&theme=dark" alt="Star History Rank"></a>
-</p>
-
-<p align="center">
-  <a href="https://trendshift.io/repositories/267852"><img src="https://trendshift.io/api/badge/trendshift/repositories/267852/daily?language=C" alt="Droid-Deck%2FDroidDeck | Trendshift" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/267852"><img src="https://trendshift.io/api/badge/trendshift/repositories/267852/daily?language=Kotlin" alt="Droid-Deck%2FDroidDeck | Trendshift" width="250" height="55"></a>
-</p>
-
-<p align="center"><a href="https://www.youtube.com/watch?v=ruaTSm_7a2c"><img src="docs/media/droiddeck-showcase.gif" width="60%" alt="A table of handhelds and phones all running DroidDeck, one waking to the Steam menu, the AYN Thor's bottom screen used as a touchpad, and scrolling around Steam on a phone before swiping to the home screen. Footage from Cyber Dopamine's video, linked."></a></p>
-
-> The official website is [droid-deck.dev](https://droid-deck.dev). Only download DroidDeck from this repository's [Releases](https://github.com/Droid-Deck/DroidDeck/releases).
-
-<p align="center">
-  <img src="docs/releases/media/0.6.7/library.gif" width="49%" alt="The Library switching source chips, changing the card size and opening the Filter menu">
-  <img src="docs/releases/media/0.3.0/in-game.gif" width="49%" alt="A Windows game running through Proton with the on-screen controls">
-  <img src="docs/releases/media/0.4.0/multi-controller.gif" width="49%" alt="Two controllers playing split screen on one handheld">
-  <img src="docs/releases/media/0.6.7/ubuntu-desktop-discover.jpg" width="49%" alt="The Kubuntu desktop with Discover open">
-</p>
-
-## Install
+## Install (Companion Setup)
 
 1. 64-bit Android 8.0 or newer on Adreno 650, 725 or newer, any 8xx, or the Retroid Pocket Duo (Adreno 722). Other Adreno 6xx and 710/720/722, Mali, Xclipse and PowerVR are experimental. No root needed.
 2. About 3 GB free for the runtime, plus 1.1 GB for the desktop and emulators.
-3. Install the [APK](https://github.com/Droid-Deck/DroidDeck/releases/download/0.9.0/DroidDeck-0.9.0.apk), open DroidDeck (it downloads the runtime and opens Steam on its own on Wi-Fi with at least 10 GB free, or press **Play**), and sign in to Steam.
+3. Build or install the **DroidDeck Hydra** (`com.droiddeck.hydra`) APK from this repository alongside **[Hydra Launcher Android](https://github.com/AlexandroSSB/hydra)**, open **DroidDeck Hydra** once to download its runtime/Proton, and manage & launch PC games directly from Hydra Android.
 4. On Android 14 and newer, turn on **Disable child process restrictions** in Developer options. On Android 12 and 13, Steam's first launch shows a **Fix it for me** button that walks you through it.
-
-Smart glasses setup is in the [support matrix](docs/smart-glasses-support.md). Release notes are in [docs/releases](docs/releases).
-
-The [latest Preview build](https://droid-deck.dev/install/?build=preview) has what was merged since the last release. Help and device reports are on [Discord](https://discord.gg/JRGAvawjsm). For bugs, post in **#bug-reports** with the zip from **Share logs**.
 
 ## Build
 
