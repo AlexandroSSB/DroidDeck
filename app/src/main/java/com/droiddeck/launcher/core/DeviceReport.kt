@@ -297,6 +297,7 @@ object DeviceReport {
         k("Upscaler", (SessionPrefs.upscalerChoices.firstOrNull { it.first == SessionPrefs.upscaler(context) }?.second ?: "Off") +
             " (sharpness ${SessionPrefs.upscaleSharpness(context)}%$upscaleOrderTag)")
         k("FEX preset", SessionPrefs.fexPreset(context).ifEmpty { "FEX defaults" })
+        k("Windows translator", SessionPrefs.windowsTranslator(context) + (com.droiddeck.launcher.session.ArmorManager.installedVersion(context)?.let { " (ARMOR $it)" } ?: ""))
         k("Skip xalia", SessionPrefs.noXalia(context))
         k("Wine sync", SessionPrefs.syncBackend(context))
         EsyncPacks.status(LinuxRuntime.rootDir(context)).let { k("droiddeck-esync packs", "${it.installed} installed, ${it.wanted} wanted") }

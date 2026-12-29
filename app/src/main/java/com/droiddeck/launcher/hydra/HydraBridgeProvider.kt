@@ -18,6 +18,7 @@ import com.droiddeck.launcher.frontend.AddedGamesPublisher
 import com.droiddeck.launcher.frontend.GameIdentifier
 import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.runtime.LinuxRuntime
+import com.droiddeck.launcher.session.ArmorManager
 import com.droiddeck.launcher.session.ComponentsManager
 import com.droiddeck.launcher.session.GameEnvironmentStore
 import com.droiddeck.launcher.session.NoSteamLaunch
@@ -157,6 +158,11 @@ class HydraBridgeProvider : ContentProvider() {
             .put("defaultProtonId", defaultId ?: JSONObject.NULL)
             .put("protons", protonArr)
             .put("fexPresets", fexArr)
+            .put("windowsTranslators", JSONArray(com.droiddeck.launcher.core.WindowsTranslator.all))
+            .put("defaultWindowsTranslator", SessionPrefs.windowsTranslator(context))
+            .put("armorInstalled", ArmorManager.isInstalled(context))
+            .put("armorVersion", ArmorManager.installedVersion(context) ?: JSONObject.NULL)
+            .put("armorSupported", ArmorManager.isHostSupported())
             .put("syncBackends", syncArr)
             .put("resolutions", resArr)
             .put("roots", rootsArr)
@@ -211,6 +217,7 @@ class HydraBridgeProvider : ContentProvider() {
             .put("protonPrefix", prefix ?: JSONObject.NULL)
             .put("protonId", protonId ?: JSONObject.NULL)
             .put("fexPreset", GameEnvironment.gameFexPreset(cfg, scope) ?: JSONObject.NULL)
+            .put("windowsTranslator", GameEnvironment.gameWindowsTranslator(cfg, scope) ?: JSONObject.NULL)
             .put("syncBackend", GameEnvironment.gameSync(cfg, scope) ?: JSONObject.NULL)
             .put("resolution", GameEnvironment.gameResolution(cfg, scope)?.let(GameResolution::format) ?: JSONObject.NULL)
             .put("noSteam", GameEnvironment.gameNoSteam(cfg, scope))
@@ -239,6 +246,13 @@ class HydraBridgeProvider : ContentProvider() {
                 return err("INVALID_FEX_PRESET", "Unknown FEX preset: $preset")
             }
             GameEnvironmentStore.setGameFexPreset(context, scope, preset)
+            changed = true
+        }
+        if (req.has("windowsTranslator")) {
+            val raw = req.optString("windowsTranslator").trim()
+            val translator = if (raw.isEmpty()) null else com.droiddeck.launcher.core.WindowsTranslator.validOverride(raw)
+                ?: return err("INVALID_TRANSLATOR", "Unknown Windows translator: $raw")
+            GameEnvironmentStore.setGameWindowsTranslator(context, scope, translator)
             changed = true
         }
         if (req.has("syncBackend")) {

@@ -126,6 +126,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Desktop text fields | In-game menu › Controller | desktop, keyboard, pc, android, default, ime |
 | Report a problem | In-game menu › Session | logs, log, bug, crash, share, zip |
 | Background behavior | In-game menu › Session | sleep, background, native, resume |
+| Windows translator | In-game menu › Compatibility | armor, fex, translator, arm64ec, wow64, turnipos |
 
 ## Steam quick menu (•••)
 

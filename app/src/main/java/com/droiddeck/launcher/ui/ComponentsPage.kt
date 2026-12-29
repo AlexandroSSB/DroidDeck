@@ -160,6 +160,7 @@ fun ComponentsPage(
     games: List<Library.SteamGame> = emptyList(),
     initialGameKey: String? = null,
     generalFexPreset: String = "",
+    generalWindowsTranslator: String = com.droiddeck.launcher.core.WindowsTranslator.DEFAULT,
     requestInitialFocus: Boolean = true,
     gpu: GpuDriversState = GpuDriversState(),
     gpuActions: GpuDriversActions = GpuDriversActions(),
@@ -276,6 +277,30 @@ fun ComponentsPage(
             runCatching {
                 withContext(Dispatchers.IO) {
                     GameEnvironmentStore.setGameFexPreset(ctx, game.profileKey, preset)
+                }
+            }.onSuccess { saved ->
+                environment = saved
+                if (selectedGameKey == game.profileKey) {
+                    environmentError = false
+                    profileNotice = ctx.getString(R.string.comp_game_saved_next, game.name)
+                }
+            }.onFailure {
+                if (selectedGameKey == game.profileKey) {
+                    environmentError = true
+                    profileNotice = ctx.getString(R.string.comp_game_save_failed, it.message ?: it.javaClass.simpleName)
+                }
+            }
+            environmentBusy = false
+        }
+    }
+    fun setGameWindowsTranslator(translator: String?) {
+        val game = selectedGame ?: return
+        environmentBusy = true
+        profileNotice = null
+        coroutine.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    GameEnvironmentStore.setGameWindowsTranslator(ctx, game.profileKey, translator)
                 }
             }.onSuccess { saved ->
                 environment = saved
@@ -812,7 +837,11 @@ fun ComponentsPage(
                             val label = FexPreset.all.firstOrNull { it.id == id }?.let { ctx.getString(it.label) } ?: id
                             chips += ctx.getString(R.string.fex_preset_title) + ": " + label
                         }
-                        val extra = env.entries(key).keys.count { it !in FexPreset.environmentKeys }
+                        GameEnvironment.gameWindowsTranslator(env, key)?.let { id ->
+                            chips += ctx.getString(R.string.translator_title) + ": " +
+                                ctx.getString(com.droiddeck.launcher.core.WindowsTranslator.labelRes(id))
+                        }
+                        val extra = env.entries(key).keys.count { it !in FexPreset.environmentKeys && it != GameEnvironment.WINDOWS_TRANSLATOR }
                         if (extra > 0) chips += ctx.getString(R.string.game_env_title) + " · " + extra
                     }
                     val picks = WinComponents.picks(ctx, key)
@@ -1028,6 +1057,7 @@ fun ComponentsPage(
                 game = g,
                 config = environment,
                 generalFexPreset = generalFexPreset,
+                generalWindowsTranslator = generalWindowsTranslator,
                 generalProton = defaultView?.proton,
                 protons = views.map { it.proton },
                 protonId = gameProtonId,
@@ -1044,6 +1074,7 @@ fun ComponentsPage(
                 winComponentsRevision = winComponentsRevision,
                 onFexMenu = { fexMenu = it },
                 onFexPreset = ::setGameFexPreset,
+                onWindowsTranslator = ::setGameWindowsTranslator,
                 onProtonMenu = { gameProtonMenu = it },
                 onProton = ::setGameProton,
                 onComponentMenu = { gameComponentMenu = it },
@@ -1306,6 +1337,7 @@ private fun GameComponentOverrides(
     game: Library.SteamGame,
     config: GameEnvironment.Config?,
     generalFexPreset: String,
+    generalWindowsTranslator: String,
     generalProton: ComponentsManager.Proton?,
     protons: List<ComponentsManager.Proton>,
     protonId: String?,
@@ -1322,6 +1354,7 @@ private fun GameComponentOverrides(
     winComponentsRevision: Int,
     onFexMenu: (Boolean) -> Unit,
     onFexPreset: (String?) -> Unit,
+    onWindowsTranslator: (String?) -> Unit,
     onProtonMenu: (Boolean) -> Unit,
     onProton: (String?) -> Unit,
     onComponentMenu: (String?) -> Unit,
@@ -1349,6 +1382,13 @@ private fun GameComponentOverrides(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         SettingsGroup(stringResource(R.string.fex_preset_title)) {
+            WindowsTranslatorRow(
+                selected = config?.let { GameEnvironment.gameWindowsTranslator(it, game.profileKey) },
+                generalTranslator = generalWindowsTranslator,
+                allowInheritance = true,
+                enabled = config != null && !busy,
+                onPick = onWindowsTranslator,
+            )
             SettingsRow(
                 stringResource(R.string.comp_game_fex),
                 stringResource(if (override == null) R.string.comp_game_fex_inherited else R.string.comp_game_fex_override),

@@ -646,8 +646,20 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
 internal fun ProtonOptions(
     syncBackend: String, fexPreset: String, forceSsbs: Boolean,
     onSyncBackend: (String) -> Unit, onFexPreset: (String) -> Unit, onForceSsbs: (Boolean) -> Unit,
+    windowsTranslator: String = com.droiddeck.launcher.core.WindowsTranslator.DEFAULT,
+    onWindowsTranslator: (String) -> Unit = {},
 ) {
     val host = rememberMenuHost()
+    WindowsTranslatorRow(
+        selected = windowsTranslator,
+        generalTranslator = windowsTranslator,
+        allowInheritance = false,
+    ) { picked ->
+        if (picked != null) {
+            host.open = null
+            onWindowsTranslator(picked)
+        }
+    }
     SettingsRow(stringResource(R.string.sync_backend_title), stringResource(R.string.sync_backend_hint), stacked = true) {
         SegmentedTabs(
             listOf(

@@ -818,6 +818,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private val drawerGameInventory = GameProfileInventoryCache<Library.SteamGame>()
     @Volatile private var drawerGameInventoryRevision = 0L
     private var drawerGameFexPresetSaving by mutableStateOf(false)
+    private var drawerGameWindowsTranslatorSaving by mutableStateOf(false)
     private var drawerGameNoSteamSaving by mutableStateOf(false)
     private var drawerGameLocaleSaving by mutableStateOf(localeSaveInFlight)
     private val drawerGameProfileFollowState = GameProfileFollowState()
@@ -982,6 +983,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private val appliedFrameGenMode get() = appliedFrameGen?.mode
     @Volatile private var appliedFrameGenHz: Float? = null
     private var fexPreset by mutableStateOf("")
+    private var windowsTranslator by mutableStateOf(com.droiddeck.launcher.core.WindowsTranslator.DEFAULT)
     private var suspendPolicy by mutableStateOf(SessionPrefs.SUSPEND_MANUAL)
     private var steamDownloadsInBackground by mutableStateOf(false)
     private var diskSpill by mutableStateOf(false)
@@ -2072,6 +2074,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         setRelativeMouse(mode)
     }
     private val menuOnFexPreset: (String) -> Unit = { v -> SessionPrefs.setFexPreset(this@SessionActivity, v); readPrefs() }
+    private val menuOnWindowsTranslator: (String) -> Unit = { v -> SessionPrefs.setWindowsTranslator(this@SessionActivity, v); readPrefs() }
     private val menuOnFullscreenMode: (FullscreenMode) -> Unit = { mode ->
         SessionPrefs.setSessionFullscreenMode(this@SessionActivity, mode)
         sessionFullscreenMode = mode
@@ -2314,6 +2317,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             onPen = menuOnPen,
             onPenPalm = menuOnPenPalm,
             fexPreset = fexPreset,
+            windowsTranslator = windowsTranslator,
             secondScreenMode = secondScreenMode,
             secondScreenNone = !bottomOutputActive && !dockDrawer(),
             dualScreenMode = dualScreenSessionMode,
@@ -2447,6 +2451,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             relativeMouseMode = relativeMouseMode,
             onRelativeMouseMode = menuOnRelativeMouseMode,
             onFexPreset = menuOnFexPreset,
+            onWindowsTranslator = menuOnWindowsTranslator,
             onSelectMenuMode = ::pickMenuMode,
             onSecondScreenMode = { mode ->
                 if (docked) drawerOpen = false
@@ -2533,6 +2538,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             onSelectedGameProfileRefresh = ::refreshDrawerGameProfile,
             gameFexPresetSaving = drawerGameFexPresetSaving,
             onGameFexPreset = ::setDrawerGameFexPreset,
+            gameWindowsTranslatorSaving = drawerGameWindowsTranslatorSaving,
+            onGameWindowsTranslator = ::setDrawerGameWindowsTranslator,
             gameNoSteamSaving = drawerGameNoSteamSaving,
             onGameNoSteam = ::setDrawerGameNoSteam,
             gameLocaleSaving = drawerGameLocaleSaving,
@@ -2985,6 +2992,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             gameWindowsComponents = WinComponents.picks(this, game.profileKey),
             frameGenMode = FrameGen.mode(this, game.profileKey),
             frameGenInherited = !FrameGen.hasGameOverride(this, game.profileKey),
+            generalWindowsTranslator = SessionPrefs.windowsTranslator(this),
         )
     }
 
@@ -3085,6 +3093,26 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 refreshDrawerGameProfile()
             }
         }, "drawer-game-fex-preset").start()
+    }
+
+    private fun setDrawerGameWindowsTranslator(appId: Long, translator: String?) {
+        if (drawerGameWindowsTranslatorSaving) return
+        drawerGameWindowsTranslatorSaving = true
+        val name = drawerGameProfileRefresh.data?.profiles?.firstOrNull { it.first == appId }?.second ?: appId.toString()
+        Thread({
+            val message = try {
+                GameEnvironmentStore.setGameWindowsTranslator(this, appId.toString(), translator)
+                getString(R.string.comp_game_saved_next, name)
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not save the Windows translator for $appId", error)
+                getString(R.string.session_profile_save_failed, error.message ?: error.javaClass.simpleName)
+            }
+            uiHandler.post {
+                drawerGameWindowsTranslatorSaving = false
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                refreshDrawerGameProfile()
+            }
+        }, "drawer-game-windows-translator").start()
     }
 
     private fun setDrawerGameNoSteam(appId: Long, on: Boolean) {
@@ -3434,6 +3462,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         requestRelativeMouse()
         loadFrameGenFor(frameGenTargetGameId())
         fexPreset = SessionPrefs.fexPreset(this)
+        windowsTranslator = SessionPrefs.windowsTranslator(this)
         suspendPolicy = SessionPrefs.suspendPolicy(this, SessionState.mode)
         steamDownloadsInBackground = SessionPrefs.steamDownloadsInBackground(this)
         diskSpill = SessionPrefs.diskSpill(this)

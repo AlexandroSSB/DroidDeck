@@ -3111,6 +3111,120 @@ def restore_dirt_ws2(prefix, proton):
     return False
 
 
+ARMOR_DIR = Path("/usr/local/share/droiddeck-armor")
+ARMOR_ARM64EC = "libarm64ecarmor.dll"
+ARMOR_WOW64 = "libwow64armor.dll"
+FEX_ARM64EC = "libarm64ecfex.dll"
+FEX_WOW64 = "libwow64fex.dll"
+WOW64_KEYS = (
+    (r"[Software\\Microsoft\\Wow64\\amd64]", ARMOR_ARM64EC, FEX_ARM64EC),
+    (r"[Software\\Microsoft\\Wow64\\x86]", ARMOR_WOW64, FEX_WOW64),
+)
+
+
+def armor_installed(armor_dir=ARMOR_DIR):
+    armor_dir = Path(armor_dir)
+    for name in (ARMOR_ARM64EC, ARMOR_WOW64):
+        path = armor_dir / name
+        if not path.is_file() or path.stat().st_size <= 0:
+            return False
+    return True
+
+
+def armor_version(armor_dir=ARMOR_DIR):
+    try:
+        text = (Path(armor_dir) / ".version").read_text(encoding="utf-8").strip()
+        return text or None
+    except OSError:
+        return None
+
+
+def _link_or_copy_dll(source, target):
+    source = Path(source)
+    target = Path(target)
+    try:
+        if target.is_symlink() and os.readlink(target) == str(source):
+            return
+    except OSError:
+        pass
+    staged = target.with_name(target.name + ".droiddeck-tmp")
+    if os.path.lexists(staged):
+        os.unlink(staged)
+    try:
+        os.symlink(str(source), staged)
+        os.replace(staged, target)
+    except OSError:
+        if os.path.lexists(staged):
+            os.unlink(staged)
+        staged.write_bytes(source.read_bytes())
+        os.replace(staged, target)
+
+
+def patch_wow64_registry(reg_path, use_armor):
+    reg_path = Path(reg_path)
+    text = reg_path.read_text(encoding="utf-8", errors="surrogateescape")
+    if not use_armor and ARMOR_ARM64EC not in text and ARMOR_WOW64 not in text:
+        return False
+    updated = text
+    now = int(time.time())
+    for header, armor_dll, fex_dll in WOW64_KEYS:
+        dll = armor_dll if use_armor else fex_dll
+        match = re.search(r"(%s[^\n]*\n(?:#[^\n]*\n)*)" % re.escape(header), updated)
+        if match:
+            start = match.end()
+            nxt = updated.find("\n[", start)
+            end = len(updated) if nxt == -1 else nxt
+            body = updated[start:end]
+            if re.search(r'^@="[^"]*"', body, re.M):
+                new_body = re.sub(r'^@="[^"]*"', '@="%s"' % dll, body, count=1, flags=re.M)
+            elif use_armor:
+                new_body = '@="%s"\n' % dll + body
+            else:
+                new_body = body
+            updated = updated[:start] + new_body + updated[end:]
+        elif use_armor:
+            updated = updated.rstrip("\n") + '\n\n%s %d\n@="%s"\n' % (header, now, dll)
+    if updated == text:
+        return False
+    staged = reg_path.with_name(reg_path.name + ".droiddeck-tmp")
+    staged.write_text(updated, encoding="utf-8", errors="surrogateescape")
+    os.replace(staged, reg_path)
+    return True
+
+
+def apply_windows_translator(prefix, env, armor_dir=ARMOR_DIR, page_size=None):
+    wanted = (env.get("DROIDDECK_WINDOWS_TRANSLATOR") or "").strip().lower()
+    pfx = Path(prefix) / "pfx"
+    sys32 = pfx / "drive_c/windows/system32"
+    reg = pfx / "system.reg"
+    if wanted == "armor":
+        host_page = os.sysconf("SC_PAGE_SIZE") if page_size is None else page_size
+        if host_page != 4096:
+            if reg.is_file():
+                patch_wow64_registry(reg, use_armor=False)
+            return env, "Windows translator: ARMOR requires 4 KiB pages; using FEX"
+        if not armor_installed(armor_dir):
+            if reg.is_file():
+                patch_wow64_registry(reg, use_armor=False)
+            return env, "Windows translator: ARMOR DLLs not installed; using FEX"
+        if not sys32.is_dir() or not reg.is_file():
+            return env, "Windows translator: ARMOR deferred until prefix is initialized"
+        for name in (ARMOR_ARM64EC, ARMOR_WOW64):
+            _link_or_copy_dll(Path(armor_dir) / name, sys32 / name)
+        patch_wow64_registry(reg, use_armor=True)
+        out = dict(env)
+        if "ARMOR_PROFILE" not in out and "ARMOR_TSO" not in out:
+            out["ARMOR_PROFILE"] = "game"
+        if "ARMOR_CACHE" not in out:
+            out["ARMOR_CACHE"] = "1"
+        version = armor_version(armor_dir)
+        label = "ARMOR (%s)" % version if version else "ARMOR"
+        return out, "Windows translator: %s" % label
+    if reg.is_file() and patch_wow64_registry(reg, use_armor=False):
+        return env, "Windows translator: restored FEX in prefix"
+    return env, None
+
+
 EGO_RESTRICTIONS = "system/hardware_settings_restrictions.xml"
 EGO_CORE_RULE = re.compile(r'[ \t]*<restrict_if name="cores" op="(int_[a-z]+)" value="(\d+)">.*?</restrict_if>[ \t]*\r?\n', re.S)
 EGO_OPS = {"int_eq": int.__eq__, "int_ne": int.__ne__, "int_ge": int.__ge__, "int_gt": int.__gt__,
@@ -3688,6 +3802,13 @@ def main():
         return xbox_result
     after = None
     prefix = env.get("STEAM_COMPAT_DATA_PATH", "").rstrip("/")
+    if prefix and len(command) > 1 and command[1] in ("waitforexitandrun", "run"):
+        try:
+            env, translator_note = apply_windows_translator(prefix, env)
+            if translator_note:
+                print("droiddeck-game-env: " + translator_note, file=sys.stderr)
+        except OSError as error:
+            print("droiddeck-game-env: Windows translator setup skipped (%s); using FEX" % error, file=sys.stderr)
     if app_id and prefix and len(command) > 1 and command[1] == "waitforexitandrun":
         try:
             if dirt_prefix:
