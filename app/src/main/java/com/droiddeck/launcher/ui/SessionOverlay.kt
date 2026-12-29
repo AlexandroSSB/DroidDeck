@@ -298,6 +298,7 @@ class DrawerActions(
     val onPen: (key: String, value: String) -> Unit = { _, _ -> },
     val onPenPalm: (Boolean) -> Unit = {},
     val fexPreset: String,
+    val windowsTranslator: String = com.droiddeck.launcher.core.WindowsTranslator.DEFAULT,
     val upscaler: Int = 0,
     val upscaleSharpness: Int = 75,
     val upscaleFrameGenOrder: Int = SessionPrefs.UPSCALE_ORDER_AUTO,
@@ -410,6 +411,7 @@ class DrawerActions(
     val directHoldBehavior: String = MOUSE_BEHAVIOR_CLICK,
     val onDirectHoldBehavior: (String) -> Unit = {},
     val onFexPreset: (String) -> Unit,
+    val onWindowsTranslator: (String) -> Unit = {},
     val onUpscaler: (Int) -> Unit = {},
     val onPresetUpscaler: (Int) -> Unit = onUpscaler,
     val onUpscaleSharpness: (Int) -> Unit = {},
@@ -489,6 +491,8 @@ class DrawerActions(
     val onSelectedGameProfileRefresh: () -> Unit = {},
     val gameFexPresetSaving: Boolean = false,
     val onGameFexPreset: (Long, String?) -> Unit = { _, _ -> },
+    val gameWindowsTranslatorSaving: Boolean = false,
+    val onGameWindowsTranslator: (Long, String?) -> Unit = { _, _ -> },
     val gameNoSteamSaving: Boolean = false,
     val onGameNoSteam: (Long, Boolean) -> Unit = { _, _ -> },
     val gameLocaleSaving: Boolean = false,
@@ -1200,6 +1204,7 @@ private fun DrawerGamePage(host: MenuHost, a: DrawerActions, track: (String) -> 
     val colors = MaterialTheme.colorScheme
     if (a.steam || a.direct) SelectedGameProfileGroup(host, a, track)
     if (a.steam || a.direct) SettingsGroup(stringResource(R.string.drawer_section_compat), key = "game-compat") {
+        DrawerWindowsTranslatorRow(a, track("translator"))
         DrawerFexPresetRow(host, a, track("fex"))
         DrawerNoSteamRow(host, a, track("no-steam"))
         DrawerLocaleRow(host, a, track("locale"))
@@ -2040,6 +2045,31 @@ private fun RelativeMouseRow(host: MenuHost, a: DrawerActions, modifier: Modifie
 }
 
 @Composable
+private fun DrawerWindowsTranslatorRow(a: DrawerActions, modifier: Modifier) {
+    val appId = a.selectedGameProfileId
+    val profile = a.selectedGameProfile?.takeIf { it.appId == appId }
+    val selected = when {
+        appId == null -> a.windowsTranslator
+        profile == null -> null
+        profile.windowsTranslator.inherited -> null
+        else -> profile.windowsTranslator.value
+    }
+    WindowsTranslatorRow(
+        selected = selected,
+        generalTranslator = a.windowsTranslator,
+        allowInheritance = appId != null,
+        enabled = !a.gameWindowsTranslatorSaving && (appId == null || profile != null),
+        modifier = modifier,
+    ) { choice ->
+        if (appId == null) {
+            choice?.let(a.onWindowsTranslator)
+        } else {
+            a.onGameWindowsTranslator(appId, choice)
+        }
+    }
+}
+
+@Composable
 private fun DrawerFexPresetRow(host: MenuHost, a: DrawerActions, modifier: Modifier) {
     val appId = a.selectedGameProfileId
     val profile = a.selectedGameProfile?.takeIf { it.appId == appId }
@@ -2339,6 +2369,12 @@ private fun SelectedGameProfileGroup(host: MenuHost, a: DrawerActions, track: (S
             )
             if (!profile.fexPreset.inherited) {
                 ProfileSummaryRow(stringResource(R.string.comp_game_fex), fexProfileLabel(profile.fexPreset))
+            }
+            if (!profile.windowsTranslator.inherited) {
+                ProfileSummaryRow(
+                    stringResource(R.string.translator_title),
+                    stringResource(com.droiddeck.launcher.core.WindowsTranslator.labelRes(profile.windowsTranslator.value)),
+                )
             }
             if (!profile.frameGenInherited) {
                 ProfileSummaryRow(

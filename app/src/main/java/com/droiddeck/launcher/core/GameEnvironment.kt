@@ -30,7 +30,11 @@ object GameEnvironment {
     fun validValue(value: String) = '\u0000' !in value && value.length <= 8192
     fun validScope(scope: String) = scope.isEmpty() || (Regex("[1-9][0-9]*").matches(scope) && scope.toLongOrNull()?.let { it in 1..4294967295L } == true)
 
-    fun defaults(preset: String, forceSsbs: Boolean = false): Map<String, String?> = linkedMapOf<String, String?>(
+    fun defaults(
+        preset: String,
+        forceSsbs: Boolean = false,
+        windowsTranslator: String = WindowsTranslator.DEFAULT,
+    ): Map<String, String?> = linkedMapOf<String, String?>(
         "MESA_SHADER_CACHE_DISABLE" to "false",
         "DROIDDECK_ANTICHEAT_OFFLINE" to "1",
         "DOTNET_GCRegionRange" to "800000000",
@@ -38,9 +42,25 @@ object GameEnvironment {
     ).apply {
         FexPreset.env(preset).forEach { put(it.substringBefore('='), it.substringAfter('=')) }
         if (forceSsbs) put(FORCE_SSBS, "1")
+        if (WindowsTranslator.normalize(windowsTranslator) == WindowsTranslator.ARMOR) {
+            put(WINDOWS_TRANSLATOR, WindowsTranslator.ARMOR)
+        }
     }
 
     const val FORCE_SSBS = "DROIDDECK_FORCE_SSBS"
+
+    const val WINDOWS_TRANSLATOR = "DROIDDECK_WINDOWS_TRANSLATOR"
+
+    fun gameWindowsTranslator(config: Config, scope: String): String? =
+        scope.takeIf { it.isNotEmpty() }?.let { WindowsTranslator.validOverride(config.games[it]?.get(WINDOWS_TRANSLATOR)) }
+
+    fun withGameWindowsTranslator(config: Config, scope: String, translator: String?): Config {
+        require(scope.isNotEmpty() && validScope(scope))
+        val value = translator?.let {
+            requireNotNull(WindowsTranslator.validOverride(it)) { "unknown Windows translator $it" }
+        }
+        return withScopeValue(config, scope, WINDOWS_TRANSLATOR, value)
+    }
 
     const val NO_STEAM = "DROIDDECK_NO_STEAM"
 
@@ -92,8 +112,14 @@ object GameEnvironment {
         return withScopeValue(config, scope, LOCALE, locale)
     }
 
-    fun effective(config: Config, preset: String, scope: String, forceSsbs: Boolean = false): Map<String, String?> =
-        defaults(preset, forceSsbs) + config.shared + if (scope.isEmpty()) emptyMap() else knownGames[scope].orEmpty() + config.games[scope].orEmpty()
+    fun effective(
+        config: Config,
+        preset: String,
+        scope: String,
+        forceSsbs: Boolean = false,
+        windowsTranslator: String = WindowsTranslator.DEFAULT,
+    ): Map<String, String?> =
+        defaults(preset, forceSsbs, windowsTranslator) + config.shared + if (scope.isEmpty()) emptyMap() else knownGames[scope].orEmpty() + config.games[scope].orEmpty()
 
     /**
      * What some Steam games need here whatever the shared settings say; the game's own settings still win.

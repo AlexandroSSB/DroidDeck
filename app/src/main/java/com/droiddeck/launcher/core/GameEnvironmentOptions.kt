@@ -42,6 +42,10 @@ object GameEnvironmentOptions {
         Option("WINE_LARGE_ADDRESS_AWARE", "0", 0, Type.TOGGLE, listOf("0", "1")),
         Option("WINEDLLOVERRIDES", "", 0, Type.TEXT),
         Option("GALLIUM_HUD", "simple", 0, Type.MULTIPLE, listOf("simple", "fps", "frametime")),
+        Option("ARMOR_PROFILE", "game", 0, Type.CHOICE, listOf("game", "proven", "strict")),
+        Option("ARMOR_TSO", "game", 0, Type.CHOICE, listOf("game", "proven", "strict")),
+        Option("ARMOR_CACHE", "1", 0, Type.TOGGLE, listOf("0", "1")),
+        Option("ARMOR_STATS", "1", 0, Type.TOGGLE, listOf("0", "1")),
     )
 
     fun find(name: String): Option? = all.firstOrNull { it.name == name }

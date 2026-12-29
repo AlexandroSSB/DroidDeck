@@ -1822,6 +1822,16 @@ object SessionPrefs {
             .onFailure { android.util.Log.e("GameEnvironment", "Could not update game environment", it) }
     }
 
+    fun windowsTranslator(context: Context): String =
+        com.droiddeck.launcher.core.WindowsTranslator.normalize(prefs(context).getString("windowsTranslator", null))
+
+    fun setWindowsTranslator(context: Context, id: String) {
+        val normalized = com.droiddeck.launcher.core.WindowsTranslator.normalize(id)
+        prefs(context).edit().putString("windowsTranslator", normalized).apply()
+        runCatching { GameEnvironmentStore.publish(context) }
+            .onFailure { android.util.Log.e("GameEnvironment", "Could not update game environment", it) }
+    }
+
     fun steamClientArch(context: Context): String = prefs(context).getString("steamClientArch", null) ?: "arm64"
 
     fun setSteamClientArch(context: Context, id: String) {
